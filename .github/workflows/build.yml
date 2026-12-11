@@ -249,10 +249,11 @@ jobs:
           fi
           echo "Using NDK: $NDK_BIN"
           "$NDK_BIN" -C zygisk NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=jni/Android.mk NDK_APPLICATION_MK=jni/Application.mk -j"$(nproc)"
+          "$NDK_BIN" -C tests/native NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=jni/Android.mk NDK_APPLICATION_MK=jni/Application.mk -j"$(nproc)"
           mkdir -p module/zygisk
           cp zygisk/libs/arm64-v8a/librkp_mfr_auto.so module/zygisk/arm64-v8a.so
           cp zygisk/libs/armeabi-v7a/librkp_mfr_auto.so module/zygisk/armeabi-v7a.so
-          sha256sum zygisk/jni/main.cpp zygisk/jni/zygisk.hpp zygisk/jni/Android.mk zygisk/jni/Application.mk > module/zygisk/src.sha256
+          sha256sum zygisk/jni/main.cpp zygisk/jni/prop_remap.hpp zygisk/jni/zygisk.hpp zygisk/jni/Android.mk zygisk/jni/Application.mk > module/zygisk/src.sha256
           ls -lh module/zygisk/
 
       - name: Build the LKM VA helper

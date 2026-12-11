@@ -14,6 +14,8 @@
 
 #include "zygisk.hpp"
 
+#include "prop_remap.hpp"
+
 namespace {
 
 // The module keeps its files in one folder, /data/adb/rkp_mfr_auto (module/paths.sh): settings and state in state/,
@@ -97,7 +99,7 @@ constexpr const char *kProtectedSystemPackages[] = {
 // Action returned by companion:
 // 0 = do nothing (dlclose immediately)
 // 1 = stealth Java Build.MANUFACTURER set + dlclose (zero maps left behind)
-// 2 = full native PLT hook + Java Build.MANUFACTURER set (Pixel Camera only)
+// 2 = full native + Java restore to the real manufacturer for camera / protected apps
 // 3 = stealth Java spoof to the keybox manufacturer + dlclose (detector apps)
 enum Action : uint8_t {
     ACTION_NONE = 0,
@@ -532,6 +534,7 @@ static void companion_handler(int fd) {
     }
 
     bool is_cam = is_camera_package(proc_name);
+    bool is_prot = is_protected_package(proc_name);
     bool listed = is_user_whitelisted(proc_name);
     bool is_detector = is_detector_package(proc_name);
     // is_wl = "this app gets its real manufacturer back". Whitelist mode: the listed apps (excluding detector apps).
@@ -567,11 +570,12 @@ static void companion_handler(int fd) {
     } else {
         // Default mode: ro.product.manufacturer is set globally to RKP mfr so detectors pass
         // with zero Zygisk maps.
-        // - Pixel Camera (real Pixel / Pixel based ROM only) gets full native+Java restore to real_mfr.
+        // - Camera apps (Pixel Camera on a real Pixel / Pixel based ROM, protected system apps)
+        //   get full native+Java restore to real_mfr.
         // - User-whitelisted apps get stealth Java restore + immediate dlclose (zero maps).
         // - Detector apps get the keybox manufacturer in-process only when Build props do not
         //   already match (e.g. OMK attestation ID override or hot-apply without reboot).
-        if (is_cam) {
+        if (!is_detector && (is_cam || is_prot)) {
             if (read_single_line(kRealMfrPath, reply.target_mfr, sizeof(reply.target_mfr))) {
                 reply.action = ACTION_FULL_CAMERA;
                 reply.hook_vendor = spoof_vendor ? 1 : 0;
@@ -730,6 +734,14 @@ public:
         }
 
         // ACTION_FULL_CAMERA: restore stock manufacturer natively + in Java for camera apps
+        uint8_t st_mfr = prop_remap::remap_prop_value("ro.product.manufacturer", g_target_mfr);
+        prop_remap::remap_prop_value("ro.product.manufacturer_for_attestation", g_target_mfr);
+        if (g_hook_vendor) prop_remap::remap_prop_value("ro.product.vendor.manufacturer", g_target_mfr);
+        if (st_mfr == prop_remap::PATCH_OK || st_mfr == prop_remap::PATCH_ALREADY) {
+            api_->setOption(zygisk::Option::DLCLOSE_MODULE_LIBRARY);
+            return;
+        }
+
         dev_t dev = 0;
         ino_t ino = 0;
         if (find_lib_dev_inode("/libandroid_runtime.so", &dev, &ino)) {

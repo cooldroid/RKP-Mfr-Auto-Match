@@ -24,3 +24,7 @@ module/lkm/helper/
 # custom-lkm builds run locally (tools/custom-lkm/build.sh)
 .custom-lkm/
 out/
+
+tests/native/libs/
+tests/native/obj/
+
